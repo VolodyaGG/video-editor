@@ -1,172 +1,195 @@
 import ffmpeg
-
-# Функция для четных размеров (требование x264)
-def make_even(num):
-    return int(num) - (int(num) % 2)
-
-def input_percent(name_of_layer): 
-    percents = int(input(f'Введите размер слоя "{name_of_layer}" в процентах от выбранного итогового разрешения (например, 60 для 60%): '))
-    if percents < 5:
-        print("Размер должен быть не менее 5%")
-        return input_percent(name_of_layer)
-    elif percents > 100:
-        print("Размер не должен превышать 100%")
-        return input_percent(name_of_layer)
-    return percents / 100.0
-
-def input_resolution():
-    # Разрешения для трансляций
-    resolutions = {
-        "720p": (1280, 720),
-        "1080p": (1920, 1080), 
-        "1440p": (2560, 1440),
-        "4K": (3840, 2160)
-    }
-
-    resolution = input("Введите целевое разрешение (720p, 1080p, 1440p, 4K): ")
-    if resolution not in resolutions:
-        print("Неверное разрешение. Пожалуйста, выберите из: 720p, 1080p, 1440p, 4K.")
-        return input_resolution()
-    return resolutions[resolution]
+import os
 
 
-def input_event_title():
-    title = input("Введите название мероприятия: ")
-    # Здесь будет обработка текст: например размер, шрифт, положение
-    return title
+class VideoProcessor:
+    def __init__(self, input_video_path, background_path, logo_path, output_path='stream_output.mp4'):
+        # Инициализация процессора видео
+        self.input_video_path = input_video_path
+        self.background_path = background_path
+        self.logo_path = logo_path
+        self.output_path = output_path
+        
+        # Проверяем существование файлов
+        for path in [input_video_path, background_path, logo_path]:
+            if not os.path.exists(path):
+                print(f"Ошибка: Файл не найден: {path}")
+                return
+        
+        # Инициализируем ffmpeg потоки
+        self.input_video = ffmpeg.input(input_video_path)
+        self.input_audio = ffmpeg.input(input_video_path)['a']
+        self.background = ffmpeg.input(background_path)
+        self.logo = ffmpeg.input(logo_path)
+        
+        # Параметры по умолчанию
+        self.target_width = 1920
+        self.target_height = 1080
+        self.video_scale = 0.6
+        self.logo_scale = 0.2
+        self.video_position = (0.5, 0.5)  # x, y в процентах
+        self.composite = None
 
-# Параметры от пользователя
+    @staticmethod
+    def make_even(num):
+        # Функция для четных размеров (требование x264)
+        return int(num) - (int(num) % 2)
+        
+    def set_resolution(self, width, height):
+        # Установка целевого разрешения
+        self.target_width = self.make_even(width)
+        self.target_height = self.make_even(height)
 
-event_title = input_event_title()
-video_scale = input_percent("видео")  # Размер видео в процентах
+    def set_video_scale(self, scale):
+        # Установка масштаба видео по высоте (0.05 - 1.0)
+        if not 0.05 <= scale <= 1.0:
+            print("Ошибка: Масштаб должен быть между 0.05 и 1.0")
+            return
+        self.video_scale = scale
 
-video_x_percent = 0.5  # Позиция видео по X 
-video_y_percent = 0.5  # Позиция видео по Y 
+    def set_video_position(self, x, y):
+        # Установка позиции видео (0.0 - 1.0)
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+            print("Ошибка: Позиции должны быть между 0.0 и 1.0")
+            return
+        self.video_position = (x, y)
 
-logo_scale = input_percent("логотип")  # Размер логотипа в процентах
+    def set_logo_scale(self, scale):
+        # Установка масштаба логотипа (0.05 - 1.0)
+        if not 0.05 <= scale <= 1.0:
+            print("Ошибка: Масштаб должен быть между 0.05 и 1.0")
+            return
+        self.logo_scale = scale
 
-# Входные файлы
-input_video = ffmpeg.input('inputsanya.mp4')
-input_audio = ffmpeg.input('inputsanya.mp4')['a']
-background = ffmpeg.input('bg.jpg')
-logo = ffmpeg.input('logo.png')
+    def process_video(self):
+        # Масштабируем фон с сохранением исходного соотношения сторон
+        bg = self.background.filter('scale', self.target_width, self.target_height, force_original_aspect_ratio='decrease')
+        
+        # Добавляем черные полосы, чтобы фон заполнил целевое разрешение (target_width x target_height), центрируем фон
+        bg = bg.filter('pad', self.target_width, self.target_height, '(ow-iw)/2', '(oh-ih)/2', color='black')
+        
+        ''' Случай, если нужно растянуть фон без сохранения пропорций
+        # Фон — растягиваем до 1920x1080
+        bg = self.background.filter('scale', self.target_width, self.target_height, force_original_aspect_ratio='disable')
+        '''
+        # Устанавливаем соотношение сторон пикселей (SAR) равным 1:1
+        bg = bg.filter('setsar', sar=1)
 
-# Целевое разрешение трансляции
-target_width, target_height = input_resolution()
+        # Масштабируем входящее видео по высоте
+        video_height = self.make_even(self.target_height * self.video_scale)
+        scaled_video = self.input_video.filter('scale', w=-1, h=video_height)
 
+        # Вычисляем позицию видео
+        video_x = f'({self.target_width}-w)*{self.video_position[0]}'
+        video_y = f'({self.target_height}-h)*{self.video_position[1]}'
 
+        # Накладываем видео на фон
+        self.composite = ffmpeg.overlay(bg, scaled_video, x=video_x, y=video_y)
 
-# Масштабируем фон под целевое разрешение
-scaled_background = background.filter('scale', target_width, target_height)
+       
 
-# Вычисляем размеры видео с сохранением пропорций
-video_width = make_even(target_width * video_scale)
-video_height = make_even(target_height * video_scale)
+    def add_logo(self):
+        # Добавление логотипа
+        if self.composite is None:
+            print("Ошибка: Сначала нужно вызвать process_video()")
+            return
+        # Масштабируем логотип и добавляем в правый нижний угол
+        logo_w = self.make_even(self.target_width * self.logo_scale)
+        scaled_logo = self.logo.filter('scale', logo_w, -1)
+        self.composite = ffmpeg.overlay(self.composite, scaled_logo, x='W-w-20', y='H-h-20')
 
-# Масштабируем видео
-scaled_video = input_video.filter('scale', video_width, video_height)
-
-# Вычисляем позицию видео
-video_x = int((target_width - video_width) * video_x_percent)
-video_y = int((target_height - video_height) * video_y_percent)
-
-# Накладываем видео на фон
-composite = ffmpeg.overlay(scaled_background, scaled_video, x=video_x, y=video_y)
-
-def add_text(text):
-    """
-    Добавляет текст на видео с настраиваемыми параметрами
-    position: 'center', 'top', 'bottom', 'custom'
-    font_scale: размер шрифта относительно высоты видео (0.05 = 5%)
-    font_name: путь к файлу шрифта (опционально)
-    """
-    # Доступные шрифты
-    fonts = {
-        'roboto': 'fonts/Roboto-Regular.ttf',
-        'roboto-bold': 'fonts/Roboto-Bold.ttf',
-        'montserrat': 'fonts/Montserrat-Regular.ttf',
-        'montserrat-bold': 'fonts/Montserrat-Bold.ttf',
-        'oswald': 'fonts/Oswald-Regular.ttf',
-        'oswald-bold': 'fonts/Oswald-Bold.ttf'
-    }
-    # Настройки текста
-    print("Настройка текста:")
-    position = input("Выберите позицию текста (center/top/bottom/custom): ").lower()
-    font_size = float(input("Введите размер шрифта в процентах от высоты видео (например, 5 для 5%): ")) / 100
-    print("Доступные шрифты:", ", ".join(fonts.keys()))
-    
-    while True:
-        font_choice = input("Выберите шрифт из списка: ").lower()
-        if font_choice in fonts:
-            font_name = fonts[font_choice]
-            break
-        print("Неверный шрифт. Пожалуйста, выберите из списка.")
-
-    # Спрашиваем позицию, если не задана
-    if position == 'custom':
-        x_pos = input("Введите X координату текста (в пикселях или 'center'): ")
-        y_pos = input("Введите Y координату текста (в пикселях): ")
-        x = '(w-text_w)/2' if x_pos == 'center' else x_pos
-        y = y_pos
-    else:
-        positions = {
-            'center': ('(w-text_w)/2', 'h/2'),
-            'top': ('(w-text_w)/2', '50'),
-            'bottom': ('(w-text_w)/2', 'h-100')
+    def configure_export_params(self, vcodec='libx264', preset='medium', video_bitrate='4M'):
+        # Настройка параметров экспорта
+        return {
+            'vcodec': vcodec, 'preset': preset, 'b:v': video_bitrate,
+            'maxrate': video_bitrate, 'bufsize': video_bitrate,
+            'acodec': 'aac', 'b:a': '192k', 'pix_fmt': 'yuv420p', 'movflags': '+faststart'
         }
-        x, y = positions.get(position, positions['center'])
+        
+    def add_text(self, text, position='N', font_name='fonts/Roboto-Regular.ttf',
+                font_size=0.05, font_color='white', outline_width=None,
+                outline_color=None, box_color=None):
+        # Добавление текста на видео
+        if self.composite is None:
+            print("Ошибка: Сначала нужно вызвать process_video()")
+            return
 
-    # Базовые параметры текста
-    text_params = {
-        'text': text,
-        'x': x,
-        'y': y,
-        'fontsize': int(target_height * font_size),
-        'fontcolor': 'white',
-        'borderw': 2,
-        'bordercolor': 'black'
-    }
+        if position not in ['N', 'S', 'E', 'W', 'C', 'NE', 'NW', 'SE', 'SW']:
+            print("Ошибка: Неверная позиция текста")
+            return
 
-    # Добавляем шрифт, если указан
-    if font_name:
-        text_params['font'] = font_name
+        # Параметры текста
+        text_params = {
+            'text': text, 'fontsize': int(self.target_height * font_size),
+            'font': font_name, 'fontcolor': font_color
+        }
 
-    return composite.filter('drawtext', **text_params)
+        # Добавляем обводку и подложку если нужно
+        if outline_width and outline_color:
+            text_params.update({'borderw': outline_width, 'bordercolor': outline_color})
+        if box_color:
+            text_params.update({'box': '1', 'boxcolor': box_color, 'boxborderw': '5'})
+
+        # Позиции текста
+        margin = 50
+        positions = {
+            'C': ('(w-text_w)/2', 'h/2'), 'N': ('(w-text_w)/2', f'{margin}'),
+            'S': ('(w-text_w)/2', f'h-text_h-{margin}'), 'E': (f'w-text_w-{margin}', 'h/2'),
+            'W': (f'{margin}', 'h/2'), 'NE': (f'w-text_w-{margin}', f'{margin}'),
+            'NW': (f'{margin}', f'{margin}'), 'SE': (f'w-text_w-{margin}', f'h-text_h-{margin}'),
+            'SW': (f'{margin}', f'h-text_h-{margin}')
+        }
+        
+        text_params['x'], text_params['y'] = positions[position]
+        self.composite = self.composite.filter('drawtext', **text_params)
+
+    def export(self, output_path=None):
+        # Экспорт итогового видео
+        if self.composite is None:
+            print("Ошибка: Сначала нужно вызвать process_video()")
+            return
+            
+        export_params = self.configure_export_params()
+        output_path = output_path or self.output_path
+        
+        ffmpeg.output(self.composite, self.input_audio, output_path,
+                     **export_params).overwrite_output().run()
+        
+        print(f"Видео готово: {output_path}")
+        print(f"Разрешение: {self.target_width}x{self.target_height}")
 
 
+# Пример использования
+if __name__ == "__main__":
+    # Создаем процессор видео
+    processor = VideoProcessor(
+        input_video_path='video.mp4',
+        background_path='bg.jpg',
+        logo_path='logo.png'
+    )
 
-# Добавляем название мероприятия
-composite = add_text(event_title)
+    # Настраиваем параметры
+    processor.set_resolution(1920, 1080)  # 1080p
+    processor.set_video_scale(0.6)  # 60% от размера экрана
+    processor.set_video_position(0.5, 0.5)  # центр экрана
+    processor.set_logo_scale(0.2)  # 20% от размера экрана
 
-# Спрашиваем, нужен ли дополнительный текст
-while input("\nДобавить еще текст? (y/n): ").lower() == 'y':
-    additional_text = input("Введите текст: ")
-    composite = add_text(additional_text)
+    # Обрабатываем видео
+    processor.process_video()
 
-# Масштабируем и размещаем логотип
-logo_width = make_even(target_width * logo_scale)
-scaled_logo = logo.filter('scale', logo_width, -1)  # Сохраняем пропорции
+    # Добавляем текст
+    processor.add_text(
+        text="Название мероприятия",
+        position='N',
+        font_name='fonts/Roboto-Bold.ttf',
+        font_size=0.05,
+        font_color='white',
+        outline_width=2,
+        outline_color='black'
+    )
 
-# Логотип в правом нижнем углу
-composite = ffmpeg.overlay(composite, scaled_logo, 
-                          x='W-w-20',  # Отступ справа
-                          y='H-h-20')  # Отступ снизу
+    # Добавляем логотип
+    processor.add_logo()
 
-# Параметры экспорта для трансляций
-export_params = {
-    'vcodec': 'libx264',
-    'preset': 'medium',  # Выбор пресета
-    'crf': 20,  # Выбор качества 
-    'acodec': 'aac',
-    'audio_bitrate': '192k',
-    'pix_fmt': 'yuv420p',  # Формат хранения цвета
-    'movflags': '+faststart'  # Быстрая загрузка
-}
-
-# Экспорт итогового видео
-ffmpeg.output(composite, input_audio, f'stream_output.mp4', 
-             **export_params).overwrite_output().run()
-
-print(f"Видео для трансляции готово: stream_output.mp4")
-print(f"Разрешение: {target_width}x{target_height}")
-print(f"Размер видео-окна: {video_width}x{video_height}")
+    # Экспортируем с выбранными параметрами
+    processor.export()
