@@ -119,13 +119,13 @@ class VideoProcessor:
 
         # Вычисляем размер шрифта в пикселях
         fontsize = int(self.target_height * font_size)
-        
+
         # Создаем параметры для текста
         text_params = {
-            'text': text,  # сам текст
-            'fontsize': fontsize,  # размер шрифта
-            'fontcolor': font_color,  # цвет текста
-            'fontfile': font_path,  # путь к файлу шрифта
+            'text': text,
+            'fontsize': fontsize,
+            'fontcolor': font_color,
+            'fontfile': font_path
         }
 
         # Добавляем контур вокруг текста (если нужен)

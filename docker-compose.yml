@@ -1,0 +1,17 @@
+services:
+  video-processor:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    # Ограничиваем ресурсы для FFmpeg обработки
+    deploy:
+      resources:
+        limits:
+          memory: 8G        
+          cpus: '2.0'       
+        reservations:
+          memory: 1G        
+          cpus: '0.5'
