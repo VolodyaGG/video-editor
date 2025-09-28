@@ -1,195 +1,251 @@
-import ffmpeg
+# Импорты для веб-приложения
+from fastapi import FastAPI, Request, Form, File, UploadFile
+from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, FileResponse, RedirectResponse
+from starlette.background import BackgroundTask 
+from video_processor import VideoProcessor  # наш класс для обработки видео
 import os
+import tempfile
+import uuid
+
+# Создаем веб-приложение
+app = FastAPI()
+
+# Создаем необходимые папки для работы приложения
+os.makedirs("static", exist_ok=True)  # для CSS и других статических файлов
+os.makedirs("templates", exist_ok=True)  # для HTML шаблонов
+os.makedirs("previews", exist_ok=True)  # для предпросмотров видео
+
+# Настройка обслуживания статических файлов и шаблонов
+app.mount("/static", StaticFiles(directory="static"), name="static")  # CSS, JS, изображения
+app.mount("/previews", StaticFiles(directory="previews"), name="previews")  # предпросмотры видео
+templates = Jinja2Templates(directory="templates")  # HTML шаблоны
+
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request, message: str = None, message_icon: str = None):
+    # Главная страница - показываем форму для загрузки видео
+    return templates.TemplateResponse("index.html", {
+        "request": request,
+        "message": message,  # сообщение об успехе/ошибке
+        "message_icon": message_icon  # иконка для сообщения
+    })
 
 
-class VideoProcessor:
-    def __init__(self, input_video_path, background_path, logo_path, output_path='stream_output.mp4'):
-        # Инициализация процессора видео
-        self.input_video_path = input_video_path
-        self.background_path = background_path
-        self.logo_path = logo_path
-        self.output_path = output_path
+def cleanup_file(file_path: str):
+    # Удаляем временный файл после отправки пользователю
+    try:
+        if os.path.exists(file_path):
+            os.remove(file_path)
+    except Exception as e:
+        print(f"Ошибка при удалении файла {file_path}: {e}")
+
+def cleanup_previews_folder():
+    # Очищаем папку с предпросмотрами от старых файлов
+    try:
+        # Убеждаемся, что папка существует
+        os.makedirs("previews", exist_ok=True)
         
-        # Проверяем существование файлов
-        for path in [input_video_path, background_path, logo_path]:
-            if not os.path.exists(path):
-                print(f"Ошибка: Файл не найден: {path}")
-                return
+        # Удаляем все файлы из папки previews
+        if os.path.exists("previews"):
+            for filename in os.listdir("previews"):
+                file_path = os.path.join("previews", filename)
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+                    print(f"Удален файл предпросмотра: {filename}")
+    except Exception as e:
+        print(f"Ошибка при очистке папки previews: {e}")
+
+@app.post("/process")
+async def process_video(
+    # Основные файлы для обработки
+    video: UploadFile = File(...),  # загружаемое видео
+    background: UploadFile = File(...),  # фоновое изображение
+    logo: UploadFile = File(...),  # логотип
+    
+    # Настройки текста
+    text: str = Form(default=""),  # текст для наложения
+    font_name: str = Form(default="fonts/Roboto-Bold.ttf"),  # шрифт
+    font_size: float = Form(default=0.05),  # размер шрифта (доля от высоты)
+    font_color: str = Form(default="white"),  # цвет текста
+    outline_width: int = Form(default=2),  # толщина контура
+    outline_color: str = Form(default="black"),  # цвет контура
+    box_color: str = Form(default=""),  # цвет подложки под текст
+    
+    # Настройки видео
+    resolution: str = Form(default="1920x1080"),  # разрешение итогового видео
+    video_scale: float = Form(default=0.6),  # размер видео на фоне
+    logo_scale: float = Form(default=0.2),  # размер логотипа
+    
+    # Позиции элементов (0.0 = левый край, 1.0 = правый край)
+    video_x: float = Form(default=0.5),  # позиция видео по X
+    video_y: float = Form(default=0.5),  # позиция видео по Y
+    logo_x: float = Form(default=0.9),  # позиция логотипа по X
+    logo_y: float = Form(default=0.9),  # позиция логотипа по Y
+    text_x: float = Form(default=0.5),  # позиция текста по X
+    text_y: float = Form(default=0.1),  # позиция текста по Y
+    
+    # Настройки экспорта
+    output_filename: str = Form(default="processed_video"),  # имя выходного файла
+    codec: str = Form(default="libx264"),  # видеокодек
+    preset: str = Form(default="medium"),  # скорость кодирования
+    bitrate: str = Form(default="4M"),  # битрейт видео
+    audio_bitrate: str = Form(default="192k")
+):
+    # Парсим разрешение видео (например, "1920x1080" -> 1920, 1080)
+    width, height = map(int, resolution.split('x'))
+    
+    # Создаем уникальное имя файла для результата
+    result_id = str(uuid.uuid4())[:8]  # короткий уникальный ID
+    safe_filename = output_filename if output_filename else "processed_video"
+    output_path = f"previews/{safe_filename}_{result_id}.mp4"
+    
+    # Создаем временную папку для обработки файлов
+    with tempfile.TemporaryDirectory() as temp_dir:
+        # Сохраняем загруженные файлы во временную папку
+        video_path = os.path.join(temp_dir, "video.mp4")
+        bg_path = os.path.join(temp_dir, "background.jpg")
+        logo_path = os.path.join(temp_dir, "logo.png")
         
-        # Инициализируем ffmpeg потоки
-        self.input_video = ffmpeg.input(input_video_path)
-        self.input_audio = ffmpeg.input(input_video_path)['a']
-        self.background = ffmpeg.input(background_path)
-        self.logo = ffmpeg.input(logo_path)
+        # Записываем загруженные файлы на диск
+        with open(video_path, "wb") as f:
+            f.write(await video.read())
+        with open(bg_path, "wb") as f:
+            f.write(await background.read())
+        with open(logo_path, "wb") as f:
+            f.write(await logo.read())
         
-        # Параметры по умолчанию
-        self.target_width = 1920
-        self.target_height = 1080
-        self.video_scale = 0.6
-        self.logo_scale = 0.2
-        self.video_position = (0.5, 0.5)  # x, y в процентах
-        self.composite = None
-
-    @staticmethod
-    def make_even(num):
-        # Функция для четных размеров (требование x264)
-        return int(num) - (int(num) % 2)
+        # Создаем процессор видео с нашими файлами
+        processor = VideoProcessor(video_path, bg_path, logo_path, output_path)
         
-    def set_resolution(self, width, height):
-        # Установка целевого разрешения
-        self.target_width = self.make_even(width)
-        self.target_height = self.make_even(height)
-
-    def set_video_scale(self, scale):
-        # Установка масштаба видео по высоте (0.05 - 1.0)
-        if not 0.05 <= scale <= 1.0:
-            print("Ошибка: Масштаб должен быть между 0.05 и 1.0")
-            return
-        self.video_scale = scale
-
-    def set_video_position(self, x, y):
-        # Установка позиции видео (0.0 - 1.0)
-        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
-            print("Ошибка: Позиции должны быть между 0.0 и 1.0")
-            return
-        self.video_position = (x, y)
-
-    def set_logo_scale(self, scale):
-        # Установка масштаба логотипа (0.05 - 1.0)
-        if not 0.05 <= scale <= 1.0:
-            print("Ошибка: Масштаб должен быть между 0.05 и 1.0")
-            return
-        self.logo_scale = scale
-
-    def process_video(self):
-        # Масштабируем фон с сохранением исходного соотношения сторон
-        bg = self.background.filter('scale', self.target_width, self.target_height, force_original_aspect_ratio='decrease')
+        # Настраиваем параметры обработки
+        processor.set_resolution(width, height)  # размер итогового видео
+        processor.set_video_scale(video_scale)  # размер основного видео на фоне
+        processor.set_video_position(video_x, video_y)  # позиция основного видео
+        processor.set_logo_scale(logo_scale)  # размер логотипа
+        processor.set_encoding_params(codec, preset, bitrate, audio_bitrate)  # настройки кодирования
         
-        # Добавляем черные полосы, чтобы фон заполнил целевое разрешение (target_width x target_height), центрируем фон
-        bg = bg.filter('pad', self.target_width, self.target_height, '(ow-iw)/2', '(oh-ih)/2', color='black')
+        # Обрабатываем видео (накладываем фон и основное видео)
+        processor.process_video()
         
-        ''' Случай, если нужно растянуть фон без сохранения пропорций
-        # Фон — растягиваем до 1920x1080
-        bg = self.background.filter('scale', self.target_width, self.target_height, force_original_aspect_ratio='disable')
-        '''
-        # Устанавливаем соотношение сторон пикселей (SAR) равным 1:1
-        bg = bg.filter('setsar', sar=1)
-
-        # Масштабируем входящее видео по высоте
-        video_height = self.make_even(self.target_height * self.video_scale)
-        scaled_video = self.input_video.filter('scale', w=-1, h=video_height)
-
-        # Вычисляем позицию видео
-        video_x = f'({self.target_width}-w)*{self.video_position[0]}'
-        video_y = f'({self.target_height}-h)*{self.video_position[1]}'
-
-        # Накладываем видео на фон
-        self.composite = ffmpeg.overlay(bg, scaled_video, x=video_x, y=video_y)
-
-       
-
-    def add_logo(self):
-        # Добавление логотипа
-        if self.composite is None:
-            print("Ошибка: Сначала нужно вызвать process_video()")
-            return
-        # Масштабируем логотип и добавляем в правый нижний угол
-        logo_w = self.make_even(self.target_width * self.logo_scale)
-        scaled_logo = self.logo.filter('scale', logo_w, -1)
-        self.composite = ffmpeg.overlay(self.composite, scaled_logo, x='W-w-20', y='H-h-20')
-
-    def configure_export_params(self, vcodec='libx264', preset='medium', video_bitrate='4M'):
-        # Настройка параметров экспорта
-        return {
-            'vcodec': vcodec, 'preset': preset, 'b:v': video_bitrate,
-            'maxrate': video_bitrate, 'bufsize': video_bitrate,
-            'acodec': 'aac', 'b:a': '192k', 'pix_fmt': 'yuv420p', 'movflags': '+faststart'
-        }
+        # Добавляем текст на видео (если указан)
+        if text:
+            processor.add_text(
+                text=text,  # сам текст
+                position=(text_x, text_y),  # позиция текста
+                font_name=font_name,  # шрифт
+                font_size=font_size,  # размер шрифта
+                font_color=font_color,  # цвет текста
+                outline_width=outline_width if outline_width > 0 else None,  # толщина контура
+                outline_color=outline_color if outline_width > 0 else None,  # цвет контура
+                box_color=box_color if box_color else None,  # цвет подложки
+            )
         
-    def add_text(self, text, position='N', font_name='fonts/Roboto-Regular.ttf',
-                font_size=0.05, font_color='white', outline_width=None,
-                outline_color=None, box_color=None):
-        # Добавление текста на видео
-        if self.composite is None:
-            print("Ошибка: Сначала нужно вызвать process_video()")
-            return
-
-        if position not in ['N', 'S', 'E', 'W', 'C', 'NE', 'NW', 'SE', 'SW']:
-            print("Ошибка: Неверная позиция текста")
-            return
-
-        # Параметры текста
-        text_params = {
-            'text': text, 'fontsize': int(self.target_height * font_size),
-            'font': font_name, 'fontcolor': font_color
-        }
-
-        # Добавляем обводку и подложку если нужно
-        if outline_width and outline_color:
-            text_params.update({'borderw': outline_width, 'bordercolor': outline_color})
-        if box_color:
-            text_params.update({'box': '1', 'boxcolor': box_color, 'boxborderw': '5'})
-
-        # Позиции текста
-        margin = 50
-        positions = {
-            'C': ('(w-text_w)/2', 'h/2'), 'N': ('(w-text_w)/2', f'{margin}'),
-            'S': ('(w-text_w)/2', f'h-text_h-{margin}'), 'E': (f'w-text_w-{margin}', 'h/2'),
-            'W': (f'{margin}', 'h/2'), 'NE': (f'w-text_w-{margin}', f'{margin}'),
-            'NW': (f'{margin}', f'{margin}'), 'SE': (f'w-text_w-{margin}', f'h-text_h-{margin}'),
-            'SW': (f'{margin}', f'h-text_h-{margin}')
-        }
+        # Добавляем логотип на видео
+        processor.add_logo(position=(logo_x, logo_y))
         
-        text_params['x'], text_params['y'] = positions[position]
-        self.composite = self.composite.filter('drawtext', **text_params)
+        # Создаем итоговое видео
+        processor.export()
+    
+    # Настраиваем удаление файла после отправки пользователю
+    cleanup_task = BackgroundTask(cleanup_file, output_path)
+    
+    # Отправляем готовое видео пользователю
+    return FileResponse(
+        output_path, 
+        filename=f"{safe_filename}.mp4",  # имя файла для скачивания
+        background=cleanup_task  # удаляем файл после отправки
+    )
 
-    def export(self, output_path=None):
-        # Экспорт итогового видео
-        if self.composite is None:
-            print("Ошибка: Сначала нужно вызвать process_video()")
-            return
-            
-        export_params = self.configure_export_params()
-        output_path = output_path or self.output_path
+
+@app.post("/preview")
+async def preview_video(
+    # Те же параметры что и в /process, но создаем короткий предпросмотр
+    video: UploadFile = File(...),  # загружаемое видео
+    background: UploadFile = File(...),  # фоновое изображение
+    logo: UploadFile = File(...),  # логотип
+    text: str = Form(default=""),  # текст для наложения
+    font_name: str = Form(default="fonts/Roboto-Bold.ttf"),  # шрифт
+    font_size: float = Form(default=0.05),  # размер шрифта
+    font_color: str = Form(default="white"),  # цвет текста
+    outline_width: int = Form(default=2),  # толщина контура
+    outline_color: str = Form(default="black"),  # цвет контура
+    box_color: str = Form(default=""),  # цвет подложки
+    resolution: str = Form(default="1920x1080"),  # разрешение
+    video_scale: float = Form(default=0.6),  # размер видео
+    logo_scale: float = Form(default=0.2),  # размер логотипа
+    video_x: float = Form(default=0.5),  # позиция видео X
+    video_y: float = Form(default=0.5),  # позиция видео Y
+    logo_x: float = Form(default=0.9),  # позиция логотипа X
+    logo_y: float = Form(default=0.9),  # позиция логотипа Y
+    text_x: float = Form(default=0.5),  # позиция текста X
+    text_y: float = Form(default=0.1),  # позиция текста Y
+    codec: str = Form(default="libx264"),  # видеокодек
+    preset: str = Form(default="medium"),  # скорость кодирования
+    bitrate: str = Form(default="4M"),  # битрейт видео
+    audio_bitrate: str = Form(default="192k")  # битрейт аудио
+):
+    # Очищаем папку с предпросмотрами перед созданием нового
+    cleanup_previews_folder()
+    
+    # Парсим разрешение видео
+    width, height = map(int, resolution.split('x'))
+    # Создаем уникальное имя для предпросмотра
+    preview_id = str(uuid.uuid4())[:8]
+    preview_path = f"previews/preview_{preview_id}.mp4"
+    
+    # Создаем временную папку для обработки файлов
+    with tempfile.TemporaryDirectory() as temp_dir:
+        # Сохраняем загруженные файлы во временную папку
+        video_path = os.path.join(temp_dir, "video.mp4")
+        bg_path = os.path.join(temp_dir, "background.jpg")
+        logo_path = os.path.join(temp_dir, "logo.png")
         
-        ffmpeg.output(self.composite, self.input_audio, output_path,
-                     **export_params).overwrite_output().run()
+        # Записываем загруженные файлы на диск
+        with open(video_path, "wb") as f:
+            f.write(await video.read())
+        with open(bg_path, "wb") as f:
+            f.write(await background.read())
+        with open(logo_path, "wb") as f:
+            f.write(await logo.read())
         
-        print(f"Видео готово: {output_path}")
-        print(f"Разрешение: {self.target_width}x{self.target_height}")
-
-
-# Пример использования
+        # Создаем процессор видео для предпросмотра
+        processor = VideoProcessor(video_path, bg_path, logo_path, preview_path)
+        
+        # Настраиваем параметры (те же что и в /process)
+        processor.set_resolution(width, height)
+        processor.set_video_scale(video_scale)
+        processor.set_video_position(video_x, video_y)
+        processor.set_logo_scale(logo_scale)
+        processor.set_encoding_params(codec, preset, bitrate, audio_bitrate)
+        
+        # Обрабатываем видео
+        processor.process_video()
+        
+        
+        # Добавляем текст на видео (если указан)
+        if text:
+            processor.add_text(
+                text=text,  # сам текст
+                position=(text_x, text_y),  # позиция текста
+                font_name=font_name,  # шрифт
+                font_size=font_size,  # размер шрифта
+                font_color=font_color,  # цвет текста
+                outline_width=outline_width if outline_width > 0 else None,  # толщина контура
+                outline_color=outline_color if outline_width > 0 else None,  # цвет контура
+                box_color=box_color if box_color else None,  # цвет подложки
+            )
+        
+        # Добавляем логотип на видео
+        processor.add_logo(position=(logo_x, logo_y))
+        
+        # Создаем короткий предпросмотр (5 секунд)
+        processor.export_preview(duration=5)
+        
+        # Возвращаем ссылку на предпросмотр
+        return {"preview_url": f"/previews/preview_{preview_id}.mp4", "message": "Предпросмотр готов!", "message_icon": "✅"}
+    
 if __name__ == "__main__":
-    # Создаем процессор видео
-    processor = VideoProcessor(
-        input_video_path='video.mp4',
-        background_path='bg.jpg',
-        logo_path='logo.png'
-    )
-
-    # Настраиваем параметры
-    processor.set_resolution(1920, 1080)  # 1080p
-    processor.set_video_scale(0.6)  # 60% от размера экрана
-    processor.set_video_position(0.5, 0.5)  # центр экрана
-    processor.set_logo_scale(0.2)  # 20% от размера экрана
-
-    # Обрабатываем видео
-    processor.process_video()
-
-    # Добавляем текст
-    processor.add_text(
-        text="Название мероприятия",
-        position='N',
-        font_name='fonts/Roboto-Bold.ttf',
-        font_size=0.05,
-        font_color='white',
-        outline_width=2,
-        outline_color='black'
-    )
-
-    # Добавляем логотип
-    processor.add_logo()
-
-    # Экспортируем с выбранными параметрами
-    processor.export()
+    # Запускаем веб-сервер для обработки видео
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8080)  # запуск на localhost:8080

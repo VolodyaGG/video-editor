@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Processor Pro</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Video Processor Pro</h1>
+        
+        <form action="/process" method="post" enctype="multipart/form-data" class="form-grid">
+            <div class="input-group">
+                <label for="video">Исходное видео</label>
+                <div class="file-drop-zone">
+                    <input type="file" name="video" id="video" accept="video/*" required>
+                </div>
+            </div>
+
+            <div class="input-row">
+                <div class="input-group">
+                    <label for="background">Фон</label>
+                    <input type="file" name="background" id="background" accept=".png,.jpeg,.jpg" required>
+                </div>
+                
+                <div class="input-group">
+                    <label for="logo">Логотип</label>
+                    <input type="file" name="logo" id="logo" accept=".png" required>
+                </div>
+            </div>
+
+            <div class="input-group">
+                <label for="text">Текст на видео</label>
+                <input type="text" name="text" id="text" placeholder="Введите название мероприятия">
+            </div>
+
+            <!-- Настройки текста -->
+            <div class="text-settings">
+                <h3>Настройки текста</h3>
+                <div class="text-settings-grid">
+                    <div class="input-group">
+                        <label for="font_name">Шрифт</label>
+                        <select name="font_name" id="font_name">
+                            <option value="fonts/Roboto-Regular.ttf">Roboto Regular</option>
+                            <option value="fonts/Roboto-Bold.ttf">Roboto Bold</option>
+                            <option value="fonts/Montserrat-Regular.ttf">Montserrat Regular</option>
+                            <option value="fonts/Montserrat-Bold.ttf">Montserrat Bold</option>
+                            <option value="fonts/Oswald-Regular.ttf">Oswald Regular</option>
+                            <option value="fonts/Oswald-Bold.ttf" selected>Oswald Bold</option>
+                        </select>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="font_size">Размер шрифта</label>
+                        <select name="font_size" id="font_size">
+                            <option value="0.03">Маленький (3%)</option>
+                            <option value="0.04">Средний (4%)</option>
+                            <option value="0.05">Большой (5%)</option>
+                            <option value="0.06">Очень большой (6%)</option>
+                            <option value="0.08" selected>Огромный (8%)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="font_color">Цвет текста</label>
+                        <select name="font_color" id="font_color">
+                            <option value="white" selected>Белый</option>
+                            <option value="black">Черный</option>
+                            <option value="red">Красный</option>
+                            <option value="blue">Синий</option>
+                            <option value="green">Зеленый</option>
+                            <option value="yellow">Желтый</option>
+                            <option value="orange">Оранжевый</option>
+                            <option value="purple">Фиолетовый</option>
+                        </select>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="outline_width">Толщина контура</label>
+                        <select name="outline_width" id="outline_width">
+                            <option value="0">Без контура</option>
+                            <option value="1">Тонкий (1px)</option>
+                            <option value="2" selected>Средний (2px)</option>
+                            <option value="3">Толстый (3px)</option>
+                            <option value="4">Очень толстый (4px)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="outline_color">Цвет контура</label>
+                        <select name="outline_color" id="outline_color">
+                            <option value="black" selected>Черный</option>
+                            <option value="white">Белый</option>
+                            <option value="red">Красный</option>
+                            <option value="blue">Синий</option>
+                            <option value="green">Зеленый</option>
+                            <option value="yellow">Желтый</option>
+                        </select>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="box_color">Подложка</label>
+                        <select name="box_color" id="box_color">
+                            <option value="">Без подложки</option>
+                            <option value="black@0.5">Черная полупрозрачная</option>
+                            <option value="white@0.5">Белая полупрозрачная</option>
+                            <option value="black@0.8">Черная</option>
+                            <option value="white@0.8">Белая</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="input-row">
+                <div class="input-group">
+                    <label for="resolution">Разрешение видео</label>
+                    <select name="resolution" id="resolution">
+                        <option value="1920x1080">1920x1080 (Full HD)</option>
+                        <option value="1280x720">1280x720 (HD)</option>
+                        <option value="3840x2160">3840x2160 (4K)</option>
+                        <option value="2560x1440">2560x1440 (2K)</option>
+                        <option value="1366x768">1366x768</option>
+                        <option value="1024x576">1024x576</option>
+                    </select>
+                </div>
+                
+                <div class="input-group">
+                    <label for="output_filename">Имя файла (без расширения)</label>
+                    <input type="text" name="output_filename" id="output_filename" placeholder="processed_video" value="processed_video">
+                </div>
+            </div>
+
+            <div class="info-block">
+                <div class="info-icon">ℹ️</div>
+                <div class="info-text">
+                    <strong>Сохранение файла:</strong><br>
+                    Готовое видео автоматически скачается в папку <strong>Загрузки</strong> вашего браузера
+                </div>
+            </div>
+
+            <!-- Размеры -->
+            <div class="input-row">
+                <div class="input-group">
+                    <label for="video_scale">Размер видео</label>
+                    <div class="slider-container">
+                        <input type="range" class="range-slider" min="0.05" max="1.0" step="0.05" value="0.6" data-sync="video_scale">
+                        <input type="number" name="video_scale" id="video_scale" value="0.6" min="0.05" max="1.0" step="0.05" data-sync="video_scale">
+                    </div>
+                </div>
+                
+                <div class="input-group">
+                    <label for="logo_scale">Размер логотипа</label>
+                    <div class="slider-container">
+                        <input type="range" class="range-slider" min="0.05" max="1.0" step="0.05" value="0.2" data-sync="logo_scale">
+                        <input type="number" name="logo_scale" id="logo_scale" value="0.2" min="0.05" max="1.0" step="0.05" data-sync="logo_scale">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Позиция видео -->
+            <div class="position-controls">
+                <h3>Положение видео на фоне</h3>
+                <div class="position-grid">
+                    <div class="input-group">
+                        <label for="video_x">Позиция X (0 = слева, 1 = справа)</label>
+                        <div class="slider-container">
+                            <input type="range" class="range-slider" min="0.0" max="1.0" step="0.05" value="0.5" data-sync="video_x">
+                            <input type="number" name="video_x" id="video_x" value="0.5" min="0.0" max="1.0" step="0.05" data-sync="video_x">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="video_y">Позиция Y (0 = сверху, 1 = снизу)</label>
+                        <div class="slider-container">
+                            <input type="range" class="range-slider" min="0.0" max="1.0" step="0.05" value="0.5" data-sync="video_y">
+                            <input type="number" name="video_y" id="video_y" value="0.5" min="0.0" max="1.0" step="0.05" data-sync="video_y">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Позиция логотипа -->
+            <div class="position-controls">
+                <h3>Положение логотипа</h3>
+                <div class="position-grid">
+                    <div class="input-group">
+                        <label for="logo_x">Позиция X (0 = слева, 1 = справа)</label>
+                        <div class="slider-container">
+                            <input type="range" class="range-slider" min="0.0" max="1.0" step="0.05" value="0.9" data-sync="logo_x">
+                            <input type="number" name="logo_x" id="logo_x" value="0.9" min="0.0" max="1.0" step="0.05" data-sync="logo_x">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="logo_y">Позиция Y (0 = сверху, 1 = снизу)</label>
+                        <div class="slider-container">
+                            <input type="range" class="range-slider" min="0.0" max="1.0" step="0.05" value="0.9" data-sync="logo_y">
+                            <input type="number" name="logo_y" id="logo_y" value="0.9" min="0.0" max="1.0" step="0.05" data-sync="logo_y">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Позиция текста -->
+            <div class="position-controls">
+                <h3>Положение текста</h3>
+                <div class="position-grid">
+                    <div class="input-group">
+                        <label for="text_x">Позиция X (0 = слева, 1 = справа)</label>
+                        <div class="slider-container">
+                            <input type="range" class="range-slider" min="0.0" max="1.0" step="0.05" value="0.5" data-sync="text_x">
+                            <input type="number" name="text_x" id="text_x" value="0.5" min="0.0" max="1.0" step="0.05" data-sync="text_x">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="text_y">Позиция Y (0 = сверху, 1 = снизу)</label>
+                        <div class="slider-container">
+                            <input type="range" class="range-slider" min="0.0" max="1.0" step="0.05" value="0.1" data-sync="text_y">
+                            <input type="number" name="text_y" id="text_y" value="0.1" min="0.0" max="1.0" step="0.05" data-sync="text_y">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Кодирование -->
+            <div class="encoding-controls">
+                <h3>Настройки кодирования</h3>
+                <div class="encoding-grid">
+                    <div class="input-group">
+                        <label for="codec">Видеокодек</label>
+                        <select name="codec" id="codec">
+                            <option value="libx264">H.264 (x264)</option>
+                            <option value="libx265">H.265 (x265)</option>
+                            <option value="libvpx-vp9">VP9</option>
+                            <option value="libaom-av1">AV1</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="preset">Пресет скорости</label>
+                        <select name="preset" id="preset">
+                            <option value="ultrafast">Ultrafast (быстро)</option>
+                            <option value="superfast">Superfast</option>
+                            <option value="veryfast">Very Fast</option>
+                            <option value="faster">Faster</option>
+                            <option value="fast">Fast</option>
+                            <option value="medium" selected>Medium (рекомендуемо)</option>
+                            <option value="slow">Slow (качество)</option>
+                            <option value="slower">Slower</option>
+                            <option value="veryslow">Very Slow (макс. качество)</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="bitrate">Битрейт видео</label>
+                        <select name="bitrate" id="bitrate">
+                            <option value="1M">1 Mbps (низкое)</option>
+                            <option value="2M">2 Mbps</option>
+                            <option value="4M" selected>4 Mbps (стандарт)</option>
+                            <option value="6M">6 Mbps</option>
+                            <option value="8M">8 Mbps (высокое)</option>
+                            <option value="10M">10 Mbps (максимум)</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="audio_bitrate">Битрейт аудио</label>
+                        <select name="audio_bitrate" id="audio_bitrate">
+                            <option value="128k">128 kbps</option>
+                            <option value="192k" selected>192 kbps (стандарт)</option>
+                            <option value="256k">256 kbps</option>
+                            <option value="320k">320 kbps (высокое)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="button-row">
+                <button type="button" class="preview-btn" onclick="generatePreview()">
+                    Предпросмотр (5 сек)
+                </button>
+                <button type="submit" class="submit-btn">
+                    Обработать полное видео
+                </button>
+            </div>
+
+            <div class="preview-container" id="previewContainer" style="display: none;">
+                <h3>Предпросмотр:</h3>
+                <video id="previewVideo" controls width="100%" style="max-width: 400px;">
+                    Ваш браузер не поддерживает видео.
+                </video>
+            </div>
+
+            <div class="processing-message" id="processingMessage" style="display: none;">
+                <div class="processing-content">
+                    <div class="processing-icon">⏳</div>
+                    <div class="processing-text">
+                        <strong>Обработка видео...</strong><br>
+                        После завершения рендера видео автоматически появится в папке "Загрузки" вашего браузера.
+                    </div>
+                </div>
+            </div>
+
+        </form>
+    </div>
+
+    <script>
+        // Универсальная синхронизация ползунка и числового поля
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('[data-sync]').forEach(input => {
+                const name = input.dataset.sync;
+                input.addEventListener('input', () => {
+                    // Обновляем все элементы с тем же data-sync
+                    document.querySelectorAll(`[data-sync="${name}"]`).forEach(el => {
+                        if (el !== input) {
+                            el.value = input.value;
+                        }
+                    });
+                });
+            });
+
+            // Обработка отправки формы для полного видео
+            const form = document.querySelector('form');
+            form.addEventListener('submit', function(e) {
+                // Проверяем, что это кнопка "Обработать полное видео"
+                const submitButton = document.activeElement;
+                if (submitButton && submitButton.classList.contains('submit-btn')) {
+                    // Показываем сообщение об обработке
+                    const processingMessage = document.getElementById('processingMessage');
+                    processingMessage.style.display = 'block';
+                    
+                    // Прокручиваем к сообщению
+                    processingMessage.scrollIntoView({ behavior: 'smooth' });
+                }
+            });
+        });
+
+        async function generatePreview() {
+            const form = document.querySelector('form');
+            const formData = new FormData(form);
+
+            // Показываем сообщение о начале обработки
+            showMessage('Создание предпросмотра...', '⏳');
+
+            try {
+                const response = await fetch('/preview', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    const previewContainer = document.getElementById('previewContainer');
+                    const previewVideo = document.getElementById('previewVideo');
+                    previewVideo.src = result.preview_url;
+                    previewContainer.style.display = 'block';
+                    
+                    // Показываем сообщение об успехе
+                    showMessage(result.message, result.message_icon);
+                } else {
+                    showMessage('Ошибка при создании предпросмотра', '❌');
+                }
+            } catch (error) {
+                showMessage('Ошибка: ' + error.message, '❌');
+            }
+        }
+
+        function showMessage(text, icon) {
+            // Создаем или обновляем сообщение
+            let messageDiv = document.getElementById('statusMessage');
+            if (!messageDiv) {
+                messageDiv = document.createElement('div');
+                messageDiv.id = 'statusMessage';
+                messageDiv.className = 'status-message';
+                messageDiv.innerHTML = `
+                    <div class="status-content">
+                        <div class="status-icon"></div>
+                        <div class="status-text"></div>
+                    </div>
+                `;
+                document.querySelector('form').appendChild(messageDiv);
+            }
+            
+            messageDiv.style.display = 'block';
+            messageDiv.querySelector('.status-icon').textContent = icon;
+            messageDiv.querySelector('.status-text').textContent = text;
+            
+            // Автоматически скрываем сообщение через 3 секунды
+            setTimeout(() => {
+                messageDiv.style.display = 'none';
+            }, 3000);
+        }
+
+        // Drag & drop (опционально улучшен)
+        document.querySelectorAll('.file-drop-zone').forEach(zone => {
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                zone.style.borderColor = '#ff6b6b';
+            });
+            zone.addEventListener('dragleave', () => {
+                zone.style.borderColor = 'rgba(255, 255, 255, 0.3)';
+            });
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.style.borderColor = 'rgba(255, 255, 255, 0.3)';
+                const files = e.dataTransfer.files;
+                const input = zone.querySelector('input[type="file"]');
+                if (files.length && input) {
+                    input.files = files;
+                }
+            });
+        });
+    </script>
+</body>
+</html>
