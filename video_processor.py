@@ -59,8 +59,16 @@ class VideoProcessor:
 
     def process_video(self):
         # Подготавливаем фоновое изображение
+        # Масштабируем фон до нужного размера с сохранением пропорций
+        '''
+        Сохраняем пропорции, но могут появиться черные полосы
         bg = self.background.filter('scale', self.target_width, self.target_height, force_original_aspect_ratio='decrease')
         bg = bg.filter('pad', self.target_width, self.target_height, '(ow-iw)/2', '(oh-ih)/2', color='black')
+        '''
+        # Масштабируем фон так, чтобы он покрывал целевое разрешение
+        bg = self.background.filter('scale', w=f'max({self.target_width},iw*{self.target_height}/ih)', h=self.target_height, force_original_aspect_ratio='increase')
+        # Обрезаем фон до целевого размера, сохраняя центральную часть
+        bg = bg.filter('crop', self.target_width, self.target_height, '(in_w-out_w)/2', '(in_h-out_h)/2')
         bg = bg.filter('setsar', sar=1)  # исправляем пропорции
 
         # Подготавливаем основное видео
@@ -108,19 +116,6 @@ class VideoProcessor:
             font_path = os.path.abspath(font_name)
         else:
             font_path = font_name
-            
-        # Проверяем, что файл шрифта существует
-        if not os.path.exists(font_path):
-            print(f"ОШИБКА: Файл шрифта не найден: {font_path}")
-            return
-            
-        # Выводим информацию о тексте для отладки
-        print(f"Добавление текста: '{text}'")
-        print(f"Шрифт: {font_path}")
-        print(f"Размер: {font_size} ({int(self.target_height * font_size)}px)")
-        print(f"Цвет: {font_color}")
-        print(f"Контур: {outline_width}px {outline_color}")
-        print(f"Подложка: {box_color}")
 
         # Вычисляем размер шрифта в пикселях
         fontsize = int(self.target_height * font_size)
@@ -129,11 +124,9 @@ class VideoProcessor:
         text_params = {
             'text': text,  # сам текст
             'fontsize': fontsize,  # размер шрифта
-            'fontcolor': font_color  # цвет текста
+            'fontcolor': font_color,  # цвет текста
+            'fontfile': font_path,  # путь к файлу шрифта
         }
-        
-        # Указываем FFmpeg какой шрифт использовать
-        text_params['fontfile'] = font_path
 
         # Добавляем контур вокруг текста (если нужен)
         if outline_width and outline_width > 0 and outline_color:
@@ -184,10 +177,10 @@ class VideoProcessor:
 
     def set_encoding_params(self, vcodec='libx264', preset='medium', video_bitrate='4M', audio_bitrate='192k'):
         # Настраиваем параметры кодирования видео
-        self.vcodec = vcodec  # видеокодек (H.264)
-        self.preset = preset  # скорость кодирования (medium = баланс скорости и качества)
-        self.video_bitrate = video_bitrate  # битрейт видео (4M = 4 мегабита в секунду)
-        self.audio_bitrate = audio_bitrate  # битрейт аудио (192k = 192 килобита в секунду)
+        self.vcodec = vcodec  # видеокодек 
+        self.preset = preset  # скорость кодирования 
+        self.video_bitrate = video_bitrate  # битрейт видео 
+        self.audio_bitrate = audio_bitrate  # битрейт аудио 
 
     def configure_export_params(self, vcodec=None, preset=None, video_bitrate=None, audio_bitrate=None):
         # Создаем параметры для экспорта видео

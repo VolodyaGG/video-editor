@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Video Processor Pro</title>
+    <title>Creating background for stream</title>
     <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
 </head>
 <body>
     <div class="container">
-        <h1>Video Processor Pro</h1>
+        <h1>Создание фона для трансляции</h1>
         
         <form action="/process" method="post" enctype="multipart/form-data" class="form-grid">
             <div class="input-group">
@@ -54,11 +54,10 @@
                     <div class="input-group">
                         <label for="font_size">Размер шрифта</label>
                         <select name="font_size" id="font_size">
-                            <option value="0.03">Маленький (3%)</option>
-                            <option value="0.04">Средний (4%)</option>
-                            <option value="0.05">Большой (5%)</option>
-                            <option value="0.06">Очень большой (6%)</option>
-                            <option value="0.08" selected>Огромный (8%)</option>
+                            <option value="0.06">Маленький (6%)</option>
+                            <option value="0.08">Средний (8%)</option>
+                            <option value="0.1">Большой (10%)</option>
+                            <option value="0.12">Очень большой (12%)</option>
                         </select>
                     </div>
                     
@@ -120,8 +119,6 @@
                         <option value="1280x720">1280x720 (HD)</option>
                         <option value="3840x2160">3840x2160 (4K)</option>
                         <option value="2560x1440">2560x1440 (2K)</option>
-                        <option value="1366x768">1366x768</option>
-                        <option value="1024x576">1024x576</option>
                     </select>
                 </div>
                 
