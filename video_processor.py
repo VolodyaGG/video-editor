@@ -18,9 +18,22 @@ class VideoProcessor:
         
         # Загружаем все файлы в FFmpeg
         self.input_video = ffmpeg.input(input_video_path)  # основное видео
-        self.input_audio = ffmpeg.input(input_video_path)['a']  # звук из видео
         self.background = ffmpeg.input(background_path)  # фоновое изображение
         self.logo = ffmpeg.input(logo_path)  # логотип
+        
+        # Проверяем наличие аудиопотока
+        try:
+            probe = ffmpeg.probe(input_video_path)
+            audio_streams = [s for s in probe['streams'] if s['codec_type'] == 'audio']
+            self.has_audio = len(audio_streams) > 0
+            if self.has_audio:
+                self.input_audio = ffmpeg.input(input_video_path)['a']  # звук из видео
+            else:
+                self.input_audio = None
+                print("Предупреждение: Видео не содержит аудиопоток")
+        except:
+            self.has_audio = False
+            self.input_audio = None
         
         # Настройки по умолчанию
         self.target_width = 1920  # ширина итогового видео
@@ -169,8 +182,12 @@ class VideoProcessor:
         export_params['t'] = duration  # ограничиваем длительность
         
         # Создаем видео с наложенными элементами
-        ffmpeg.output(self.composite, self.input_audio, self.output_path,
-                      **export_params).overwrite_output().run()
+        if self.has_audio:
+            ffmpeg.output(self.composite, self.input_audio, self.output_path,
+                          **export_params).overwrite_output().run()
+        else:
+            ffmpeg.output(self.composite, self.output_path,
+                          **export_params).overwrite_output().run()
         
         print(f"Предпросмотр готов: {self.output_path}")
         print(f"Длительность: {duration} сек")
@@ -207,8 +224,12 @@ class VideoProcessor:
         output_path = output_path or self.output_path  # используем переданный путь или по умолчанию
         
         # Создаем итоговое видео с фоном, основным видео, логотипом и текстом
-        ffmpeg.output(self.composite, self.input_audio, output_path,
-                      **export_params).overwrite_output().run()
+        if self.has_audio:
+            ffmpeg.output(self.composite, self.input_audio, output_path,
+                          **export_params).overwrite_output().run()
+        else:
+            ffmpeg.output(self.composite, output_path,
+                          **export_params).overwrite_output().run()
         
         print(f"Видео готово: {output_path}")
         print(f"Разрешение: {self.target_width}x{self.target_height}")
