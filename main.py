@@ -12,10 +12,8 @@ import uuid
 # Создаем веб-приложение
 app = FastAPI()
 
-# Создаем необходимые папки для работы приложения
-os.makedirs("static", exist_ok=True)  # для CSS и других статических файлов
-os.makedirs("templates", exist_ok=True)  # для HTML шаблонов
-os.makedirs("previews", exist_ok=True)  # для предпросмотров видео
+# Создаем папку для хранения предпросмотров, если ее нет
+os.makedirs("previews", exist_ok=True) 
 
 # Настройка обслуживания статических файлов и шаблонов
 app.mount("/static", StaticFiles(directory="static"), name="static")  # CSS, JS, изображения
